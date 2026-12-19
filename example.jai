@@ -1,7 +1,3 @@
-#import,file "./module.jai";
-#import "Raylib";
-#import "Basic";
-
 main :: () {
 	InitWindow(1280, 720, "Immediate Mode UI");
 	if !IsWindowReady() return;
@@ -16,6 +12,20 @@ main :: () {
 	defer UnloadTexture(reset_sprite);
 
 	ui: UI;
+	defer deinit_ui(*ui);
+	font_path :: "";
+	if font_path.count > 0 ui.font = LoadFontEx(temp_c_string(font_path), 32, null, 0);
+	defer if ui.font.texture.id != 0 && ui.font.texture.id != GetFontDefault().texture.id UnloadFont(ui.font);
+
+	poke_id :: 1;
+	spin_id :: 2;
+	speed_id :: 3;
+	reset_id :: 4;
+	name_id :: 5;
+	amount_id :: 6;
+	speed_input_id :: 7;
+	name := "urmom";
+	amount := 1;
 	clicks := 0;
 	spin := false;
 	speed: float = 90;
@@ -29,22 +39,28 @@ main :: () {
 		begin_ui(*ui);
 		defer end_ui(*ui);
 
-		white := Color.{255, 255, 255, 255};
-		DrawText("Poke the butt(on)", 32, 32, 30, white);
-		DrawText(temp_c_string(tprint("Pokes: %", clicks)), 32, 80, 20, white);
+		draw_label(*ui, "Poke the butt(on)", .{32, 32}, 30);
+		draw_label(*ui, tprint("% poked % times", name, clicks), .{32, 80}, 20);
 
-		checkbox(*ui, 2, .{32, 132, 24, 24}, *spin);
-		DrawText("Spin the butt(on)", 68, 134, 20, white);
+		checkbox(*ui, spin_id, .{32, 132, 24, 24}, *spin);
+		draw_label(*ui, "Spin the butt(on)", .{68, 134}, 20);
 
-		DrawText("Spin speed", 32, 184, 20, white);
-		slider(*ui, 3, .{32, 216, 224, 20}, *speed, 0, 360);
+		draw_label(*ui, "Spin speed", .{32, 184}, 20);
+		slider(*ui, speed_id, .{32, 216, 224, 20}, *speed, 0, 360);
+
+		draw_label(*ui, "Who's poking?", .{32, 270}, 20);
+		input_box(*ui, name_id, .{32, 298, 224, 36}, *name);
+		draw_label(*ui, "Pokes per poke", .{32, 356}, 20);
+		input_box(*ui, amount_id, .{32, 384, 224, 36}, *amount);
+		draw_label(*ui, "Degrees per second", .{32, 442}, 20);
+		input_box(*ui, speed_input_id, .{32, 470, 224, 36}, *speed);
 
 		if spin angle += speed * GetFrameTime();
 		centre := normalised_to_screen(.{0, 0});
-		if create_button(*ui, 1, centre, .{rotation = angle, text = "Poke me"}).clicked clicks += 1;
+		if create_button(*ui, poke_id, centre, .{rotation = angle, text = "Poke me"}).clicked clicks += amount;
 
 		reset_centre := normalised_to_screen(.{0, -0.5});
-		if create_button(*ui, 4, reset_centre, .{sprite = reset_sprite, text = "Reset"}).clicked {
+		if create_button(*ui, reset_id, reset_centre, .{sprite = reset_sprite, text = "Reset"}).clicked {
 			clicks = 0;
 			spin = false;
 			angle = 0;
@@ -53,3 +69,9 @@ main :: () {
 		reset_temporary_storage();
 	}
 }
+
+#scope_file
+
+#import,file "./module.jai";
+#import "Raylib";
+#import "Basic";
