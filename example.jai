@@ -18,18 +18,16 @@ main :: () {
 	defer if ui.font.texture.id != 0 && ui.font.texture.id != GetFontDefault().texture.id UnloadFont(ui.font);
 
 	poke_id :: 1;
-	spin_id :: 2;
-	speed_id :: 3;
+	labels_id :: 2;
+	padding_id :: 3;
 	reset_id :: 4;
 	name_id :: 5;
 	amount_id :: 6;
-	speed_input_id :: 7;
+	padding_input_id :: 7;
 	name := "urmom";
 	amount := 1;
 	clicks := 0;
-	spin := false;
-	speed: float = 90;
-	angle: float = 0;
+	show_labels := true;
 
 	while !WindowShouldClose() {
 		BeginDrawing();
@@ -42,29 +40,28 @@ main :: () {
 		draw_label(*ui, "Poke the butt(on)", .{32, 32}, 30);
 		draw_label(*ui, tprint("% poked % times", name, clicks), .{32, 80}, 20);
 
-		checkbox(*ui, spin_id, .{32, 132, 24, 24}, *spin);
-		draw_label(*ui, "Spin the butt(on)", .{68, 134}, 20);
+		checkbox(*ui, labels_id, .{32, 132, 24, 24}, *show_labels);
+		draw_label(*ui, "Show labels", .{68, 134}, 20);
 
-		draw_label(*ui, "Spin speed", .{32, 184}, 20);
-		slider(*ui, speed_id, .{32, 216, 224, 20}, *speed, 0, 360);
+		draw_label(*ui, "Button padding", .{32, 184}, 20);
+		slider(*ui, padding_id, .{32, 216, 224, 20}, *ui.button_padding, 0, 60);
 
 		draw_label(*ui, "Who's poking?", .{32, 270}, 20);
 		input_box(*ui, name_id, .{32, 298, 224, 36}, *name);
 		draw_label(*ui, "Pokes per poke", .{32, 356}, 20);
 		input_box(*ui, amount_id, .{32, 384, 224, 36}, *amount);
-		draw_label(*ui, "Degrees per second", .{32, 442}, 20);
-		input_box(*ui, speed_input_id, .{32, 470, 224, 36}, *speed);
+		draw_label(*ui, "Padding in pixels", .{32, 442}, 20);
+		input_box(*ui, padding_input_id, .{32, 470, 224, 36}, *ui.button_padding);
 
-		if spin angle += speed * GetFrameTime();
-		centre := normalised_to_screen(.{0, 0});
-		if create_button(*ui, poke_id, centre, .{rotation = angle, text = "Poke me"}).clicked clicks += amount;
-
-		reset_centre := normalised_to_screen(.{0, -0.5});
-		if create_button(*ui, reset_id, reset_centre, .{sprite = reset_sprite, text = "Reset"}).clicked {
-			clicks = 0;
-			spin = false;
-			angle = 0;
+		pos := normalised_to_screen(.{0, 0});
+		poke_text := "Poke me";
+		reset_text := "Reset";
+		if !show_labels {
+			poke_text = "";
+			reset_text = "";
 		}
+		if create_button(*ui, poke_id, pos, .{text = poke_text}).clicked clicks += amount;
+		if create_button(*ui, reset_id, pos, .{reset_sprite, reset_text}).clicked clicks = 0;
 
 		reset_temporary_storage();
 	}

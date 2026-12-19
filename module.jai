@@ -2,20 +2,23 @@ Widget_ID :: int;
 
 UI :: struct {
 	font: Font;
+	button_padding: float = 12;
 	internal: *void;
 }
 
 Button :: struct {
+	sprite: Texture2D;
+	text: string;
+}
+
+Button_Style :: struct {
 	width, height: float = 100;
 	colour: Color = .{255, 0, 0, 255};
 	hover_colour: Color = .{0, 0, 255, 255};
 	held_colour: Color = .{0, 0, 160, 255};
 	scale: float = 1;
 	hover_scale: float = 1.2;
-	rotation: float;
-	sprite: Texture2D;
 	font: Font;
-	text: string;
 	text_size: float = 20;
 	text_colour: Color = .{255, 255, 255, 255};
 }
@@ -31,6 +34,7 @@ begin_ui :: (ui: *UI) {
 	input.down = IsMouseButtonDown(left_button);
 	input.released = IsMouseButtonReleased(left_button);
 	input.hot_id = 0;
+	input.buttons.count = 0;
 	input.focus_seen = false;
 	if input.pressed input.focused_id = 0;
 	if input.pressed || (!input.down && !input.released) input.captured_id = 0;
@@ -49,15 +53,16 @@ normalised_to_screen :: (point: Vector2) -> Vector2 {
 	};
 }
 
-create_button :: (ui: *UI, id: Widget_ID, centre: Vector2, button: Button = .{}) -> Interaction {
+create_button :: (ui: *UI, id: Widget_ID, pos: Vector2, button: Button = .{}, style: Button_Style = .{}) -> Interaction {
 	input := get_ui_state(ui);
-	size := Vector2.{button.width, button.height} * button.scale;
-	bounds := Rectangle.{centre.x, centre.y, size.x, size.y};
-	state := interact(ui, id, if_mouse_is_inside_urmom(input.mouse, bounds, button.rotation));
+	size := Vector2.{style.width, style.height} * style.scale;
+	centre := place_button(input, pos, size * max(1.0, style.hover_scale), ui.button_padding);
+	bounds := Rectangle.{centre.x - size.x / 2, centre.y - size.y / 2, size.x, size.y};
+	state := interact(ui, id, if_mouse_is_inside_urmom(input.mouse, bounds));
 
-	visual_scale := button.scale;
-	if state.hovered visual_scale *= button.hover_scale;
-	size = Vector2.{button.width, button.height} * visual_scale;
+	visual_scale := style.scale;
+	if state.hovered visual_scale *= style.hover_scale;
+	size = Vector2.{style.width, style.height} * visual_scale;
 	destination := Rectangle.{centre.x, centre.y, size.x, size.y};
 	origin := size * 0.5;
 
@@ -65,15 +70,15 @@ create_button :: (ui: *UI, id: Widget_ID, centre: Vector2, button: Button = .{})
 		source := Rectangle.{0, 0, cast(float)button.sprite.width, cast(float)button.sprite.height};
 		tint := white;
 		if state.held tint = .{190, 190, 190, 255};
-		DrawTexturePro(button.sprite, source, destination, origin, button.rotation, tint);
+		DrawTexturePro(button.sprite, source, destination, origin, 0, tint);
 	} else {
-		colour := button.colour;
-		if state.hovered colour = button.hover_colour;
-		if state.held colour = button.held_colour;
-		DrawRectanglePro(destination, origin, button.rotation, colour);
+		colour := style.colour;
+		if state.hovered colour = style.hover_colour;
+		if state.held colour = style.held_colour;
+		DrawRectanglePro(destination, origin, 0, colour);
 	}
 
-	if button.text.count > 0 draw_button_text(centre, button, visual_scale, resolve_font(ui, button.font));
+	if button.text.count > 0 draw_button_text(centre, button.text, style, visual_scale, resolve_font(ui, style.font));
 	return state;
 }
 
@@ -155,6 +160,7 @@ deinit_ui :: (ui: *UI) {
 	input := get_ui_state(ui);
 	for input.editors array_free(it.bytes);
 	array_free(input.editors);
+	array_free(input.buttons);
 	free(input);
 	ui.* = .{};
 }
@@ -167,6 +173,7 @@ UI_State :: struct {
 	hot_id, captured_id, focused_id: Widget_ID;
 	focus_seen: bool;
 	editors: [..] Editor;
+	buttons: [..] Rectangle;
 }
 
 get_ui_state :: inline (ui: *UI) -> *UI_State {
@@ -276,12 +283,12 @@ draw_input :: (bounds: Rectangle, text: string, focused: bool, hovered: bool, fo
 }
 
 
-draw_button_text :: (centre: Vector2, button: Button, visual_scale: float, font: Font) {
-	label := temp_c_string(button.text);
-	font_size := button.text_size * visual_scale;
+draw_button_text :: (centre: Vector2, text: string, style: Button_Style, visual_scale: float, font: Font) {
+	label := temp_c_string(text);
+	font_size := style.text_size * visual_scale;
 	spacing := font_size / 10;
 	origin := MeasureTextEx(font, label, font_size, spacing) * 0.5;
-	DrawTextPro(font, label, centre, origin, button.rotation, font_size, spacing, button.text_colour);
+	DrawTextPro(font, label, centre, origin, 0, font_size, spacing, style.text_colour);
 }
 
 left_button :: cast(s32) MouseButton.LEFT;
@@ -300,10 +307,35 @@ interact :: (ui: *UI, id: Widget_ID, inside: bool) -> Interaction {
 	return .{hovered, captured && input.down, captured && hovered && input.released};
 }
 
-if_mouse_is_inside_urmom :: (mouse: Vector2, butt: Rectangle, rotation: float) -> bool {
-	centre := Vector2.{butt.x, butt.y};
-	local_mouse := Vector2Rotate(mouse - centre, -rotation * cast(float)DEG2RAD);
-	return CheckCollisionPointRec(local_mouse, .{-butt.width / 2, -butt.height / 2, butt.width, butt.height});
+place_button :: (input: *UI_State, pos: Vector2, size: Vector2, padding: float) -> Vector2 {
+	half := size * 0.5;
+	space := Rectangle.{pos.x - half.x, pos.y - half.y, size.x, size.y};
+	gap := max(0.0, padding);
+	vertical := false;
+	moved := false;
+	while true {
+		blocked := false;
+		for input.buttons {
+			if space.x >= it.x + it.width + gap || it.x >= space.x + space.width + gap continue;
+			if space.y >= it.y + it.height + gap || it.y >= space.y + space.height + gap continue;
+			if !moved {
+				offset := pos - Vector2.{it.x + it.width / 2, it.y + it.height / 2};
+				vertical = offset.y * offset.y > offset.x * offset.x;
+			}
+			if vertical space.y = it.y + it.height + gap;
+			else space.x = it.x + it.width + gap;
+			moved = true;
+			blocked = true;
+			break;
+		}
+		if !blocked break;
+	}
+	array_add(*input.buttons, space);
+	return Vector2.{space.x, space.y} + half;
+}
+
+if_mouse_is_inside_urmom :: (mouse: Vector2, butt: Rectangle) -> bool {
+	return CheckCollisionPointRec(mouse, butt);
 }
 
 draw_track :: (bounds: Rectangle, state: Interaction) {
